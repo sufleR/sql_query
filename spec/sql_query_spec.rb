@@ -259,6 +259,17 @@ describe SqlQuery do
         result = query.prepared_for_logs
         expect(result).not_to include('/*')
         expect(result).not_to include('*/')
+        expect(result.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
+      end
+
+      it 'keeps the query when single-line comments precede and follow it in prepared_for_logs()' do
+        query = described_class.new(:with_single_line_comments, email: 'test@example.com')
+        expect(query.prepared_for_logs.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
+      end
+
+      it 'keeps the query in prepared_for_logs() with mixed comments' do
+        query = described_class.new(:with_mixed_comments, email: 'test@example.com')
+        expect(query.prepared_for_logs.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
       end
     end
 
@@ -280,6 +291,7 @@ describe SqlQuery do
         query = described_class.new(:with_single_line_comments, email: 'test@example.com')
         result = query.prepared_for_logs
         expect(result).not_to include('--')
+        expect(result.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
       end
     end
 
@@ -298,11 +310,55 @@ describe SqlQuery do
         expect(result).to include('/*')
       end
 
-      it 'keeps comments in prepared_for_logs() method' do
+      it 'keeps comments in prepared_for_logs() method as block comments' do
         query = described_class.new(:with_mixed_comments, email: 'test@example.com')
         result = query.prepared_for_logs
-        expect(result).to include('--')
-        expect(result).to include('/*')
+        expect(result).to include('/* Single line comment */')
+        expect(result).to include('/* inline comment */')
+        expect(result).not_to include('--')
+      end
+
+      context 'when a -- comment precedes WHERE' do
+        before do
+          ActiveRecord::Base.connection.execute("INSERT INTO players (email) VALUES ('e@mail.dev')")
+        end
+
+        after { ActiveRecord::Base.connection.execute('DELETE FROM players') }
+
+        it 'does not let the comment swallow the WHERE clause' do
+          query = described_class.new(:comment_before_where, email: 'nobody@mail.dev')
+          expect(query.execute).to eq([])
+        end
+      end
+    end
+
+    context 'with values that look like quote escapes or comments (SQL injection)' do
+      before do
+        ActiveRecord::Base.connection.execute("INSERT INTO players (email) VALUES ('e@mail.dev')")
+      end
+
+      after { ActiveRecord::Base.connection.execute('DELETE FROM players') }
+
+      # In PostgreSQL 'x\' is a complete string. Treating the backslash as an
+      # escape made the comment remover strip "--'" from inside the second
+      # value, so the third value was executed as SQL.
+      let(:query) { described_class.new(:three_params, a: 'x\\', b: '--', c: ' OR 1=1 --') }
+
+      it 'keeps every quoted value intact in sql' do
+        expect(query.sql).to include("'x\\'").and include("'--'").and include("' OR 1=1 --'")
+      end
+
+      it 'does not execute injected SQL' do
+        expect(query.execute).to eq([])
+        expect(query.exec_query(false)).to eq([])
+      end
+    end
+
+    context 'with a dollar-quoted function body containing a -- comment' do
+      it 'keeps the body intact in prepared_for_logs and executes it' do
+        query = described_class.new(:do_block_with_comment)
+        expect(query.prepared_for_logs).to include("-- comment inside function body\n  PERFORM 1;")
+        expect { query.execute }.not_to raise_error
       end
     end
 

@@ -2,6 +2,7 @@
 
 require 'erb'
 require_relative 'sql_query/config'
+require_relative 'sql_query/lexer'
 require_relative 'sql_query/comment_remover'
 require_relative 'sql_query/whitespace_normalizer'
 
@@ -37,7 +38,7 @@ class SqlQuery
   end
 
   def sql
-    @sql ||= apply_comment_removal(prepare_query(false), for_logs: false)
+    @sql ||= apply_comment_removal(render_query, for_logs: false)
   end
 
   def pretty_sql
@@ -49,7 +50,11 @@ class SqlQuery
   end
 
   def prepared_for_logs
-    @prepared_for_logs ||= apply_comment_removal(prepare_query(true), for_logs: true)
+    # Comments must be removed before collapsing to one line, otherwise a
+    # `--` comment would swallow the rest of the query.
+    @prepared_for_logs ||= WhitespaceNormalizer.new(sql_dialect).normalize(
+      apply_comment_removal(render_query, for_logs: true)
+    )
   end
 
   def partial(partial_name, partial_options = {})
@@ -70,14 +75,8 @@ class SqlQuery
 
   private
 
-  def prepare_query(for_logs)
-    query_template = File.read(file_path)
-    rendered_sql = ERB.new(query_template).result(binding)
-
-    return rendered_sql unless for_logs
-
-    # Normalize whitespace while preserving quoted strings
-    WhitespaceNormalizer.new.normalize(rendered_sql)
+  def render_query
+    ERB.new(File.read(file_path)).result(binding)
   end
 
   def split_to_path_and_name(file)
@@ -90,7 +89,11 @@ class SqlQuery
   end
 
   def apply_comment_removal(sql, for_logs:)
-    CommentRemover.new(self.class.config).remove(sql, for_logs: for_logs)
+    CommentRemover.new(self.class.config, sql_dialect).remove(sql, for_logs: for_logs)
+  end
+
+  def sql_dialect
+    @sql_dialect ||= Lexer.dialect_for(connection)
   end
 
   def pretty(value)
