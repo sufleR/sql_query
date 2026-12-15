@@ -1,11 +1,15 @@
 # frozen_string_literal: true
 
+require_relative 'lexer'
+
 class SqlQuery
   # Service class responsible for normalizing whitespace in SQL queries
   # while preserving content within quoted strings.
   #
-  # This class collapses multiple whitespace characters (spaces, tabs, newlines)
-  # into single spaces, except when they appear within SQL string literals.
+  # Collapses whitespace (spaces, tabs, newlines) outside of quoted strings,
+  # quoted identifiers and dollar quotes into single spaces, so the query fits
+  # on one line. Single-line comments that are still present are rewritten
+  # as block comments, otherwise they would swallow the rest of the query.
   #
   # @example
   #   normalizer = WhitespaceNormalizer.new
@@ -13,99 +17,39 @@ class SqlQuery
   #   normalizer.normalize(sql)
   #   # => "SELECT * FROM users WHERE name = '  John  '"
   class WhitespaceNormalizer
+    # @param dialect [Symbol] :postgresql, :mysql or :standard
+    def initialize(dialect = :postgresql)
+      @dialect = dialect
+    end
+
     # Normalizes whitespace in the given SQL string
     #
     # @param sql [String] the SQL string to normalize
     # @return [String] the normalized SQL string
     def normalize(sql)
-      state = { in_single: false, in_double: false, prev_space: false }
-      result = []
-      i = 0
-
-      i = process_character(sql, i, result, state) while i < sql.length
-
-      result.join
+      Lexer.new(@dialect).tokenize(sql).each_with_object(+'') do |token, result|
+        case token.type
+        when :quoted then result << token.text
+        when :line_comment then append_collapsed(result, line_to_block_comment(token.text))
+        else append_collapsed(result, token.text)
+        end
+      end
     end
 
     private
 
-    # rubocop:disable Metrics/MethodLength
-    def process_character(sql, index, result, state)
-      char = sql[index]
-
-      if single_quote?(char, state)
-        process_single_quote(sql, index, result, state)
-      elsif double_quote?(char, state)
-        process_double_quote(sql, index, result, state)
-      elsif whitespace?(char)
-        process_whitespace(char, result, state)
-        index + 1
-      else
-        process_regular_char(char, result, state)
-        index + 1
-      end
+    def append_collapsed(result, text)
+      collapsed = text.gsub(/\s+/, ' ')
+      collapsed = collapsed[1..] if collapsed.start_with?(' ') && result.end_with?(' ')
+      result << collapsed
     end
 
-    def single_quote?(char, state)
-      char == "'" && !state[:in_double]
+    # "-- note" => "/* note */". Spaces around the body keep it a plain
+    # comment (MySQL runs /*! ... */ and treats /*+ ... */ as hints), and
+    # comment delimiters inside the body are broken up so it cannot end early.
+    def line_to_block_comment(text)
+      body = text.sub(/\A(--|#)/, '').gsub('*/', '* /').gsub('/*', '/ *')
+      "/* #{body.strip} */"
     end
-
-    def double_quote?(char, state)
-      char == '"' && !state[:in_single]
-    end
-
-    def whitespace?(char)
-      char =~ /\s/
-    end
-    # rubocop:enable Metrics/MethodLength
-
-    # rubocop:disable Metrics/AbcSize
-    def process_single_quote(sql, index, result, state)
-      if state[:in_single] && index + 1 < sql.length && sql[index + 1] == "'"
-        # Doubled quote (escape) - add both
-        result << sql[index] << sql[index + 1]
-        state[:prev_space] = false
-        index + 2
-      else
-        # Normal quote - toggle state
-        state[:in_single] = !state[:in_single]
-        result << sql[index]
-        state[:prev_space] = false
-        index + 1
-      end
-    end
-
-    def process_double_quote(sql, index, result, state)
-      if state[:in_double] && index + 1 < sql.length && sql[index + 1] == '"'
-        # Doubled quote (escape) - add both
-        result << sql[index] << sql[index + 1]
-        state[:prev_space] = false
-        index + 2
-      else
-        # Normal quote - toggle state
-        state[:in_double] = !state[:in_double]
-        result << sql[index]
-        state[:prev_space] = false
-        index + 1
-      end
-    end
-
-    def process_whitespace(char, result, state)
-      if state[:in_single] || state[:in_double]
-        # Inside quotes: preserve whitespace
-        result << char
-        state[:prev_space] = false
-      elsif !state[:prev_space]
-        # Outside quotes: collapse to single space
-        result << ' '
-        state[:prev_space] = true
-      end
-    end
-
-    def process_regular_char(char, result, state)
-      result << char
-      state[:prev_space] = false
-    end
-    # rubocop:enable Metrics/AbcSize
   end
 end

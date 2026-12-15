@@ -2,7 +2,17 @@
 
 ## 1.0.1 / Unreleased
 
-* [Fixed] `prepared_for_logs` (and therefore `execute` / `exec_query`) returned an empty or truncated query when the template contained `--` comments. Comments are now removed before the query is collapsed into a single line, so a `--` comment no longer swallows the rest of the query.
+* [Security] Fixed SQL injection introduced in 1.0.0 by comment removal. On PostgreSQL a quoted value ending with a backslash (e.g. `quote('x\\')`) made the comment remover treat a backslash as an escape, lose track of where string literals end, and strip `--...` from inside later quoted values, so a following value could be executed as SQL. Default configuration was affected. Upgrade from 1.0.0 is strongly recommended.
+
+* [Fixed] `prepared_for_logs` (and therefore `execute` / `exec_query`) returned an empty or truncated query when the template contained `--` comments. Comments are now removed before the query is collapsed into a single line.
+
+* [Fixed] Single-line comments kept in `prepared_for_logs` (`remove_comments_from: :none`, `remove_comments: :multiline`) no longer swallow the rest of the query (for example a `WHERE` clause); they are rewritten as `/* ... */`. This also affected 0.7.x.
+
+* [Fixed] Comment removal and whitespace normalization now share one SQL lexer that follows the connection's database: PostgreSQL E-strings, nested block comments, dollar quotes (not `$1` parameters or `$` inside identifiers), MySQL backslash escapes, backtick identifiers and `#` comments.
+
+* [Fixed] Removing a block comment no longer glues neighbouring tokens together (`email/*c*/FROM` became `emailFROM`).
+
+* [Fixed] Whitespace inside dollar-quoted bodies and E-strings is preserved in `prepared_for_logs`, so `--` comments inside function bodies no longer break them.
 
 ## 1.0.0 / 2026-12-15
 

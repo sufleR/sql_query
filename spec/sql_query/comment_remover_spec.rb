@@ -134,10 +134,86 @@ RSpec.describe SqlQuery::CommentRemover do
         expect(remover.remove(sql, for_logs: true)).to eq(expected)
       end
 
-      it 'handles backslash-escaped quotes' do
-        sql = "SELECT 'it\\'s' FROM t -- comment"
-        expected = "SELECT 'it\\'s' FROM t "
+      it 'treats backslash as a plain character in PostgreSQL strings' do
+        sql = "SELECT 'x\\' AS a, '--' AS b -- comment\nFROM t"
+        expected = "SELECT 'x\\' AS a, '--' AS b \nFROM t"
         expect(remover.remove(sql, for_logs: true)).to eq(expected)
+      end
+
+      it 'handles backslash-escaped quotes in PostgreSQL E-strings' do
+        sql = "SELECT E'it\\'s -- x' FROM t -- comment"
+        expected = "SELECT E'it\\'s -- x' FROM t "
+        expect(remover.remove(sql, for_logs: true)).to eq(expected)
+      end
+
+      it 'does not treat a quote after an identifier ending in e as an E-string' do
+        sql = "SELECT name'x\\' -- comment"
+        expected = "SELECT name'x\\' "
+        expect(remover.remove(sql, for_logs: true)).to eq(expected)
+      end
+
+      context 'with mysql dialect' do
+        let(:remover) { described_class.new(config, :mysql) }
+
+        it 'handles backslash-escaped quotes' do
+          sql = "SELECT 'it\\'s' FROM t -- comment"
+          expected = "SELECT 'it\\'s' FROM t "
+          expect(remover.remove(sql, for_logs: true)).to eq(expected)
+        end
+
+        it 'handles backslash-escaped double quotes' do
+          sql = 'SELECT "a\\"--b" FROM t -- comment'
+          expected = 'SELECT "a\\"--b" FROM t '
+          expect(remover.remove(sql, for_logs: true)).to eq(expected)
+        end
+
+        it 'removes # comments' do
+          expect(remover.remove("SELECT 1 # comment\nFROM t", for_logs: true)).to eq("SELECT 1 \nFROM t")
+        end
+
+        it 'requires whitespace after --' do
+          sql = 'SELECT 5--3 FROM t'
+          expect(remover.remove(sql, for_logs: true)).to eq(sql)
+        end
+
+        it 'preserves comments in backtick identifiers' do
+          sql = 'SELECT `a -- b` FROM t'
+          expect(remover.remove(sql, for_logs: true)).to eq(sql)
+        end
+      end
+    end
+
+    context 'with nested and adjacent block comments' do
+      let(:config) { build_config(remove_comments: :all) }
+      let(:remover) { described_class.new(config) }
+
+      it 'removes nested block comments (PostgreSQL)' do
+        sql = 'SELECT /* outer /* inner */ still comment */ 1'
+        expect(remover.remove(sql, for_logs: true)).to eq('SELECT  1')
+      end
+
+      it 'does not nest block comments in mysql' do
+        sql = 'SELECT /* a /* b */ 1'
+        expect(described_class.new(config, :mysql).remove(sql, for_logs: true)).to eq('SELECT  1')
+      end
+
+      it 'keeps tokens separated when a comment sits between them' do
+        expect(remover.remove('SELECT email/*c*/FROM t', for_logs: true)).to eq('SELECT email FROM t')
+      end
+    end
+
+    context 'with dollar signs that are not dollar quotes' do
+      let(:config) { build_config(remove_comments: :all) }
+      let(:remover) { described_class.new(config) }
+
+      it 'does not treat $ inside identifiers as a dollar quote' do
+        sql = "SELECT 1 AS a$b$c -- comment\n, 2 AS d"
+        expect(remover.remove(sql, for_logs: true)).to eq("SELECT 1 AS a$b$c \n, 2 AS d")
+      end
+
+      it 'does not treat positional parameters as dollar quotes' do
+        sql = 'SELECT $1 -- comment'
+        expect(remover.remove(sql, for_logs: true)).to eq('SELECT $1 ')
       end
     end
 

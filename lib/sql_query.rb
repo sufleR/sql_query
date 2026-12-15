@@ -2,6 +2,7 @@
 
 require 'erb'
 require_relative 'sql_query/config'
+require_relative 'sql_query/lexer'
 require_relative 'sql_query/comment_remover'
 require_relative 'sql_query/whitespace_normalizer'
 
@@ -51,7 +52,7 @@ class SqlQuery
   def prepared_for_logs
     # Comments must be removed before collapsing to one line, otherwise a
     # `--` comment would swallow the rest of the query.
-    @prepared_for_logs ||= WhitespaceNormalizer.new.normalize(
+    @prepared_for_logs ||= WhitespaceNormalizer.new(sql_dialect).normalize(
       apply_comment_removal(render_query, for_logs: true)
     )
   end
@@ -88,7 +89,11 @@ class SqlQuery
   end
 
   def apply_comment_removal(sql, for_logs:)
-    CommentRemover.new(self.class.config).remove(sql, for_logs: for_logs)
+    CommentRemover.new(self.class.config, sql_dialect).remove(sql, for_logs: for_logs)
+  end
+
+  def sql_dialect
+    @sql_dialect ||= Lexer.dialect_for(connection)
   end
 
   def pretty(value)

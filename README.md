@@ -121,6 +121,15 @@ end
   * `:all` - Remove comments from all queries (default)
 
 **Note:** Comments within quoted strings (single quotes, double quotes, or PostgreSQL dollar quotes) are always preserved regardless of settings.
+Quoting rules follow the database of the connection (PostgreSQL, MySQL/MariaDB/Trilogy, or SQL standard for others such as SQLite), so comment removal agrees with the database on where each string ends.
+
+`prepared_for_logs` (used by `execute` and `exec_query`) puts the query on one line. Single-line comments that are kept there are rewritten as `/* ... */`, so they cannot hide the rest of the query. Whitespace inside quoted strings and dollar-quoted bodies is left as is.
+
+### Security
+
+Always pass values through `quote` (`<%= quote @email %>`). `<%= @email %>` puts the raw value into the query and is open to SQL injection.
+
+Do not build the query name or the options hash from user input: option keys become instance variables of the query object, and the name is used as a file path.
 
 ### Partials
 
