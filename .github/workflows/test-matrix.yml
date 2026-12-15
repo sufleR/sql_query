@@ -67,6 +67,8 @@ jobs:
       - name: Install dependencies with specific Rails version
         run: |
           if [ "${{ matrix.rails }}" = "4.2" ]; then
+            # pg 0.21 does not compile with GCC 14+ (incompatible-pointer-types is an error there)
+            bundle config set --global build.pg --with-cflags="-Wno-error=incompatible-pointer-types"
             bundle install --gemfile=gemfiles/4.2.gemfile --jobs=4 --retry=3
           elif [ "${{ matrix.rails }}" = "5.2" ]; then
             bundle install --gemfile=gemfiles/5.2.gemfile --jobs=4 --retry=3
