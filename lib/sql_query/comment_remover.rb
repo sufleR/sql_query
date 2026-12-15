@@ -20,7 +20,7 @@ class SqlQuery
   #   remover.remove(sql, for_logs: true)
   #   # => "SELECT * FROM t \nWHERE id = 1"
   #
-  # rubocop:disable Metrics/ClassLength
+  # rubocop:disable-next Metrics/ClassLength
   class CommentRemover
     def initialize(config)
       @config = config
@@ -181,7 +181,7 @@ class SqlQuery
     # Extracts dollar quote tag from position
     # Returns [tag, length] or [nil, nil]
     # Matches: $$ or $tag$ where tag is alphanumeric/underscore
-    # rubocop:disable Metrics/MethodLength
+    # rubocop:disable-next Metrics/MethodLength
     def extract_dollar_tag(sql, index)
       return [nil, nil] unless sql[index] == '$'
 
@@ -208,7 +208,5 @@ class SqlQuery
       # No closing $ found
       [nil, nil]
     end
-    # rubocop:enable Metrics/MethodLength
   end
-  # rubocop:enable Metrics/ClassLength
 end
