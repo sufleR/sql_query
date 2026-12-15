@@ -1,6 +1,6 @@
 # SqlQuery change log
 
-## 1.0.1 / Unreleased
+## 1.0.1 / 2026-12-15
 
 * [Security] Fixed SQL injection introduced in 1.0.0 by comment removal. On PostgreSQL a quoted value ending with a backslash (e.g. `quote('x\\')`) made the comment remover treat a backslash as an escape, lose track of where string literals end, and strip `--...` from inside later quoted values, so a following value could be executed as SQL. Default configuration was affected. Upgrade from 1.0.0 is strongly recommended.
 
