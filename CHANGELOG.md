@@ -1,5 +1,9 @@
 # SqlQuery change log
 
+## 1.0.1 / Unreleased
+
+* [Fixed] `prepared_for_logs` (and therefore `execute` / `exec_query`) returned an empty or truncated query when the template contained `--` comments. Comments are now removed before the query is collapsed into a single line, so a `--` comment no longer swallows the rest of the query.
+
 ## 1.0.0 / 2026-12-15
 
 * [Added] Configurable SQL comment removal feature with `remove_comments` and `remove_comments_from` configuration options. Supports selective removal of single-line (`--`) and multi-line (`/* */`) comments while preserving comments within quoted strings (single, double, and PostgreSQL dollar quotes). Addresses https://github.com/sufleR/sql_query/issues/20

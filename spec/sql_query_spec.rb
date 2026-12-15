@@ -259,6 +259,17 @@ describe SqlQuery do
         result = query.prepared_for_logs
         expect(result).not_to include('/*')
         expect(result).not_to include('*/')
+        expect(result.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
+      end
+
+      it 'keeps the query when single-line comments precede and follow it in prepared_for_logs()' do
+        query = described_class.new(:with_single_line_comments, email: 'test@example.com')
+        expect(query.prepared_for_logs.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
+      end
+
+      it 'keeps the query in prepared_for_logs() with mixed comments' do
+        query = described_class.new(:with_mixed_comments, email: 'test@example.com')
+        expect(query.prepared_for_logs.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
       end
     end
 
@@ -280,6 +291,7 @@ describe SqlQuery do
         query = described_class.new(:with_single_line_comments, email: 'test@example.com')
         result = query.prepared_for_logs
         expect(result).not_to include('--')
+        expect(result.strip).to eq("SELECT * FROM players WHERE email = 'test@example.com'")
       end
     end
 
